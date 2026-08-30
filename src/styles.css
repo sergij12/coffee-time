@@ -1264,6 +1264,16 @@ button {
     order: 3;
     width: 100%;
     justify-content: center;
+    gap: 16px;
+    font-size: 0.9rem;
+  }
+
+  .logo {
+    font-size: 1.55rem;
+  }
+
+  .toolbar {
+    gap: 8px;
   }
 
   .stats,
@@ -1281,6 +1291,102 @@ button {
 }
 
 @media (max-width: 560px) {
+  .topbar {
+    padding: 14px 16px;
+    gap: 12px;
+  }
+
+  .nav {
+    justify-content: flex-start;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 3px;
+    white-space: nowrap;
+  }
+
+  .toolbar {
+    width: auto;
+    margin-left: auto;
+  }
+
+  .admin-button,
+  .cart-button {
+    padding: 9px 10px;
+    font-size: 0.78rem;
+  }
+
+  .cart-button span {
+    width: 20px;
+    height: 20px;
+  }
+
+  .hero {
+    min-height: 74vh;
+    padding: 56px 18px;
+  }
+
+  .hero-content p {
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  .stats,
+  .menu-section,
+  .about,
+  .reviews,
+  .contacts,
+  .experience-grid,
+  .order-tracker {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .stat-card {
+    padding: 20px 14px;
+  }
+
+  .promo > div,
+  .experience-card {
+    padding: 24px 20px;
+  }
+
+  .product-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .product-card img {
+    height: 220px;
+  }
+
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal {
+    max-height: 92vh;
+    overflow-y: auto;
+    border-radius: 22px 22px 0 0;
+    padding: 20px 16px;
+  }
+
+  .cart-item {
+    grid-template-columns: 1fr auto;
+  }
+
+  .cart-item .remove-btn {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .checkout-form input,
+  .checkout-form textarea,
+  .admin-form input,
+  .admin-form textarea,
+  .admin-form select {
+    font-size: 16px;
+  }
+
   .hero-content h1 {
     font-size: 2.5rem;
   }

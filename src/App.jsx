@@ -387,7 +387,8 @@ export default function App() {
               body: { orderId: savedOrder.id, amount: discountedTotal },
             });
             if (checkoutError || !checkout?.url) {
-              setPaymentError(`Stripe не запустився: ${checkoutError?.message || 'Edge Function не повернула посилання на оплату.'}`);
+              const errorText = checkoutError?.message || 'Edge Function не повернула посилання на оплату.';
+              setPaymentError(`Stripe не запустився: ${errorText}. Перевірте, що create-checkout-session задеплоєна в Supabase і має STRIPE_SECRET_KEY та SITE_URL.`);
               return;
             }
             window.location.assign(checkout.url);

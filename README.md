@@ -3,10 +3,13 @@
 A full-featured coffee shop web app: menu, cart, online payment, order tracking, reviews and an admin panel.
 Built with **React + Vite** on the front end and **Supabase + Stripe** on the back end.
 
-🔗 **Live demo:** _add your public Vercel link here_
+🔗 **Live demo:** [coffeetime1-one.vercel.app](https://coffeetime1-one.vercel.app/)
 
-<!-- Add 2–3 screenshots: home page, menu/cart, admin panel -->
-<!-- ![Home page](docs/home.png) -->
+![Home page](docs/home.jpg)
+
+| Menu | Cart |
+|---|---|
+| ![Menu](docs/menu.jpg) | ![Cart](docs/cart.jpg) |
 
 ## Features
 

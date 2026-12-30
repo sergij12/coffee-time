@@ -22,7 +22,7 @@ function useNotificationPermission() {
   return [permission, request];
 }
 
-export default function OrderTracker({ order, checkedAt, onDismiss, onRepeat, onPay }) {
+export default function OrderTracker({ order, orders = [], onSelect, checkedAt, onDismiss, onRepeat, onPay }) {
   const [permission, requestPermission] = useNotificationPermission();
   const [, tick] = useState(0);
   // Перемальовуємо раз на хвилину, щоб «оновлено о…» не застарівало на вигляд.
@@ -42,6 +42,16 @@ export default function OrderTracker({ order, checkedAt, onDismiss, onRepeat, on
 
   return (
     <section className={`order-tracker ${isCancelled ? 'is-cancelled' : ''}`} aria-labelledby="tracker-title">
+      {orders.length > 1 && (
+        <div className="tracker-switch" role="group" aria-label="Ваші замовлення">
+          {orders.map((item) => (
+            <button key={item.id} type="button" aria-pressed={item.id === order.id} onClick={() => onSelect(item.id)}>
+              #{item.id}
+              <small>{item.payment_status === 'paid' && item.status === 'new' ? 'Оплачене' : orderStatusLabels[item.status] || orderStatusLabels.new}</small>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="tracker-head">
         <div>
           <h2 id="tracker-title" aria-live="polite">
@@ -56,7 +66,7 @@ export default function OrderTracker({ order, checkedAt, onDismiss, onRepeat, on
         <div className="tracker-actions">
           {canPay && <button type="button" className="primary-btn small" onClick={onPay}>Оплатити карткою</button>}
           {isFinal && onRepeat && <button type="button" className="primary-btn small" onClick={onRepeat}>Замовити ще раз</button>}
-          <button type="button" className="ghost-btn" onClick={onDismiss}>Сховати</button>
+          <button type="button" className="ghost-btn" onClick={onDismiss} aria-label={`Сховати замовлення #${order.id}`}>Сховати</button>
         </div>
       </div>
 

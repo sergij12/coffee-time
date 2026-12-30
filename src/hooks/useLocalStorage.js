@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 
 // Безпечне читання: зіпсований JSON у localStorage більше не ламає весь сайт.
+// fallback може бути функцією: тоді її викликаємо лише тоді, коли значення ще немає.
 function read(key, fallback) {
+  const initial = () => (typeof fallback === 'function' ? fallback() : fallback);
   try {
     const raw = localStorage.getItem(key);
-    return raw === null ? fallback : JSON.parse(raw);
+    return raw === null ? initial() : JSON.parse(raw);
   } catch {
-    return fallback;
+    return initial();
   }
 }
 

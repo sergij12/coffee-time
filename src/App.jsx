@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Header from './components/Header';
 import Hero from './components/Hero';
 import Perks from './components/Perks';
@@ -23,6 +23,23 @@ const AdminDialog = lazy(() => import('./components/AdminDialog'));
 const QuizDialog = lazy(() => import('./components/QuizDialog'));
 
 const ORDER_POLL_MS = 20000;
+const MAX_TRACKED_ORDERS = 10;
+const PAYMENT_CHECK_WINDOW_MS = 6 * 60 * 60 * 1000; // оплату перевіряємо в Stripe перші 6 годин після замовлення
+const isFinalOrder = (order) => order.status === 'completed' || order.status === 'cancelled';
+const isTrackable = (order) => Boolean(order.public_token) && !(isFinalOrder(order) && order.payment_status !== 'pending');
+const needsPaymentCheck = (order) => order.payment_method === 'card' && order.payment_status === 'pending'
+  && Date.now() - new Date(order.created_at || 0).getTime() < PAYMENT_CHECK_WINDOW_MS;
+
+// Раніше сайт пам'ятав лише одне замовлення (coffee-current-order): переносимо його в список.
+// Функція лише читає: старий ключ видаляє ефект у App, коли список уже збережено.
+function initialOrders() {
+  try {
+    const single = JSON.parse(localStorage.getItem('coffee-current-order'));
+    return single ? [{ created_at: new Date().toISOString(), ...single }] : [];
+  } catch {
+    return [];
+  }
+}
 const localCoupons = {
   COFFEE10: { code: 'COFFEE10', discount_type: 'percent', discount_value: 10 },
   WELCOME50: { code: 'WELCOME50', discount_type: 'fixed', discount_value: 50 },
@@ -48,7 +65,12 @@ export default function App() {
   const [cart, setCart] = useLocalStorage('coffee-cart', []);
   const [favorites, setFavorites] = useLocalStorage('coffee-favorites', []);
   const [coupon, setCoupon] = useLocalStorage('coffee-coupon', null);
-  const [currentOrder, setCurrentOrder] = useLocalStorage('coffee-current-order', null);
+  const [orders, setOrders] = useLocalStorage('coffee-orders', initialOrders);
+  const [activeOrderId, setActiveOrderId] = useState(null);
+  const activeOrder = orders.find((order) => order.id === activeOrderId) || orders[0] || null;
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
+  useEffect(() => { localStorage.removeItem('coffee-current-order'); }, []);
   const [lastOrder, setLastOrder] = useLocalStorage('coffee-last-order', null);
   const [orderCheckedAt, setOrderCheckedAt] = useState(null);
   const [loyaltyPoints, setLoyaltyPoints] = useLocalStorage('coffee-points', 0);
@@ -119,10 +141,12 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const payment = params.get('payment');
     if (!payment) return;
+    const returnedId = Number(params.get('order'));
+    if (Number.isInteger(returnedId) && returnedId > 0) setActiveOrderId(returnedId);
     if (payment === 'success') {
       setCart([]);
       setCoupon(null);
-      notify('Оплату отримано. Дякуємо! Статус замовлення бачите на сторінці.', 'success');
+      notify('Дякуємо! Перевіряємо оплату, статус оновиться за кілька секунд.', 'success');
     } else if (payment === 'cancelled') {
       notify('Оплату скасовано. Замовлення збережене, його можна оплатити при отриманні.', 'info');
     }
@@ -138,29 +162,47 @@ export default function App() {
     }
   }, [notify]);
 
-  // Оновлення статусу замовлення гостя
+  const updateOrder = useCallback((id, patch) => {
+    setOrders((current) => current.map((order) => (order.id === id ? { ...order, ...patch } : order)));
+  }, [setOrders]);
+
+  const addOrder = useCallback((order) => {
+    setOrders((current) => [order, ...current.filter((item) => item.id !== order.id)].slice(0, MAX_TRACKED_ORDERS));
+    setActiveOrderId(order.id);
+  }, [setOrders]);
+
+  const removeOrder = useCallback((id) => {
+    setOrders((current) => current.filter((order) => order.id !== id));
+    setActiveOrderId(null);
+  }, [setOrders]);
+
+  // Оновлення статусів усіх незавершених замовлень гостя. Для неоплачених карткових
+  // замовлень питаємо Stripe через сервер, тож оплата підтягується навіть без webhook.
+  const trackKey = orders.filter(isTrackable).map((order) => order.id).join(',');
   useEffect(() => {
-    if (!currentOrder?.public_token) return undefined;
+    if (!trackKey) return undefined;
     let cancelled = false;
     const poll = async () => {
-      try {
-        const fresh = await api.fetchOrderStatus(currentOrder);
-        if (cancelled) return;
-        setOrderCheckedAt(new Date());
-        if (fresh && (fresh.status !== currentOrder.status || fresh.payment_status !== currentOrder.payment_status)) {
-          setCurrentOrder((current) => (current ? { ...current, ...fresh } : current));
-          if (fresh.status !== currentOrder.status) announceStatus(currentOrder.id, fresh.status);
+      for (const order of ordersRef.current.filter(isTrackable)) {
+        try {
+          const fresh = (needsPaymentCheck(order) && await api.verifyPayment(order)) || await api.fetchOrderStatus(order);
+          if (cancelled) return;
+          if (!fresh) continue;
+          if (fresh.status !== order.status || fresh.payment_status !== order.payment_status) {
+            updateOrder(order.id, { status: fresh.status, payment_status: fresh.payment_status });
+            if (fresh.payment_status === 'paid' && order.payment_status !== 'paid') notify(`Оплату за замовлення #${order.id} отримано.`, 'success');
+            if (fresh.status !== order.status) announceStatus(order.id, fresh.status);
+          }
+        } catch {
+          // мережа впала: спробуємо наступного разу
         }
-      } catch {
-        // мережа впала: спробуємо наступного разу
       }
+      if (!cancelled) setOrderCheckedAt(new Date());
     };
     poll();
-    // Завершене чи скасоване замовлення більше не змінюється: не опитуємо базу даремно.
-    if (currentOrder.status === 'completed' || currentOrder.status === 'cancelled') return () => { cancelled = true; };
     const timer = window.setInterval(poll, ORDER_POLL_MS);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [currentOrder, setCurrentOrder, announceStatus]);
+  }, [trackKey, updateOrder, announceStatus, notify]);
 
   // Кошик
   const addToCart = useCallback((item) => {
@@ -203,14 +245,14 @@ export default function App() {
 
   // Повторна спроба оплатити карткою вже створене замовлення.
   const payCurrentOrder = useCallback(async () => {
-    if (!currentOrder?.public_token) return;
+    if (!activeOrder?.public_token) return;
     try {
-      window.location.assign(await api.startCardCheckout(currentOrder));
+      window.location.assign(await api.startCardCheckout(activeOrder));
     } catch (error) {
       console.error('Card checkout failed', error);
       notify('Онлайн-оплата зараз недоступна. Оплатіть кур’єру при отриманні.', 'error');
     }
-  }, [currentOrder, notify]);
+  }, [activeOrder, notify]);
 
   // Повтор минулого замовлення: беремо актуальні ціни й лише те, що є в наявності.
   const repeatLastOrder = useCallback(() => {
@@ -251,7 +293,7 @@ export default function App() {
     if (cart.length === 0) return { error: 'Кошик порожній.' };
 
     if (!api.isSupabaseConfigured) {
-      setCurrentOrder({ id: `демо-${Date.now().toString().slice(-5)}`, status: 'new', total: totals.total, payment_status: 'unpaid' });
+      addOrder({ id: `демо-${Date.now().toString().slice(-5)}`, status: 'new', total: totals.total, payment_status: 'unpaid', created_at: new Date().toISOString() });
       setLastOrder({ at: new Date().toISOString(), items: cart.map(({ id, title, quantity }) => ({ id, title, quantity })) });
       setLoyaltyPoints((points) => points + Math.floor(totals.total));
       setCart([]);
@@ -265,7 +307,7 @@ export default function App() {
 
     try {
       const order = await api.createOrder({ customer, cart, couponCode: coupon?.code, paymentMethod, clientTotal: totals.total });
-      setCurrentOrder(order);
+      addOrder({ payment_method: paymentMethod, created_at: new Date().toISOString(), ...order });
       rememberOrder();
       const finish = (message, tone) => {
         setLoyaltyPoints((points) => points + Math.floor(Number(order.total) || 0));
@@ -342,7 +384,7 @@ export default function App() {
 
       <main id="main">
         <Hero board={board} onQuizOpen={() => setDialog('quiz')} />
-        <OrderTracker order={currentOrder} checkedAt={orderCheckedAt} onDismiss={() => setCurrentOrder(null)} onRepeat={lastOrder?.items?.length ? repeatLastOrder : null} onPay={payCurrentOrder} />
+        <OrderTracker order={activeOrder} orders={orders} onSelect={setActiveOrderId} checkedAt={orderCheckedAt} onDismiss={() => activeOrder && removeOrder(activeOrder.id)} onRepeat={lastOrder?.items?.length ? repeatLastOrder : null} onPay={payCurrentOrder} />
         <Menu items={menu} isLoading={menuLoading} favorites={favorites} onToggleFavorite={toggleFavorite} onAdd={addToCart} />
         <Perks loyaltyPoints={loyaltyPoints} onQuizOpen={() => setDialog('quiz')} />
         <About />

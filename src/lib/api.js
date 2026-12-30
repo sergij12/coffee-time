@@ -105,6 +105,16 @@ export async function startCardCheckout(order) {
   return data.url;
 }
 
+// Перевірка оплати карткою напряму в Stripe (через Edge Function). Повертає свіжі status і payment_status.
+export async function verifyPayment(order) {
+  if (!isSupabaseConfigured || !order?.public_token) return null;
+  const { data, error } = await (await db()).functions.invoke('create-checkout-session', {
+    body: { orderId: order.id, token: order.public_token, action: 'verify' },
+  });
+  if (error || !data?.payment_status) return null;
+  return data;
+}
+
 // Статус замовлення для гостя (за секретним токеном замовлення).
 export async function fetchOrderStatus(order) {
   if (!isSupabaseConfigured || !order?.public_token) return null;

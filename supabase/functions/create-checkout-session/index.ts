@@ -29,7 +29,7 @@ Deno.serve(async (request) => {
   if (origin && !allowedOrigins.includes(origin)) return json({ error: 'Origin not allowed' }, 403, headers);
 
   try {
-    const { orderId, token } = await request.json();
+    const { orderId, token, action } = await request.json();
     // Токен замовлення (public_token) знає лише той, хто його створив, тож чуже замовлення оплатити не вийде.
     if (!Number.isInteger(Number(orderId)) || typeof token !== 'string' || !uuidPattern.test(token)) {
       return json({ error: 'Invalid request' }, 400, headers);
@@ -41,11 +41,30 @@ Deno.serve(async (request) => {
 
     const { data: order, error } = await admin
       .from('orders')
-      .select('id, total, payment_method, payment_status, stripe_session_id')
+      .select('id, total, status, payment_method, payment_status, stripe_session_id')
       .eq('id', Number(orderId))
       .eq('public_token', token)
       .single();
     if (error || !order) return json({ error: 'Order not found' }, 404, headers);
+
+    // action: 'verify' — гість повернувся зі Stripe або чекає підтвердження. Питаємо Stripe напряму,
+    // щоб статус оплати оновився, навіть якщо webhook не дійшов. Позначаємо «оплачено» лише тоді,
+    // коли сесія належить цьому замовленню, оплачена і сума з валютою збігаються.
+    if (action === 'verify') {
+      const result = (fields: Record<string, unknown> = {}) =>
+        json({ id: order.id, total: order.total, status: order.status, payment_status: order.payment_status, ...fields }, 200, headers);
+      if (order.payment_status === 'paid' || order.payment_method !== 'card' || !order.stripe_session_id) return result();
+      const session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
+      const expected = Math.round(Number(order.total) * 100);
+      const paid = session.payment_status === 'paid'
+        && session.metadata?.order_id === String(order.id)
+        && session.amount_total === expected
+        && session.currency === 'uah';
+      if (!paid) return result();
+      await admin.from('orders').update({ payment_status: 'paid' }).eq('id', order.id);
+      await admin.from('orders').update({ status: 'preparing' }).eq('id', order.id).eq('status', 'new');
+      return result({ payment_status: 'paid', status: order.status === 'new' ? 'preparing' : order.status });
+    }
     if (order.payment_method !== 'card' || order.payment_status === 'paid') return json({ error: 'Order cannot be paid online' }, 409, headers);
 
     const amount = Math.round(Number(order.total) * 100);

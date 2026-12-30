@@ -1,9 +1,23 @@
-# ☕ Coffee Time — coffee shop website with online ordering
+<div align="center">
 
-A coffee shop web app: menu, cart, online payment, order tracking, reviews, contact requests and an admin panel.
-Built with **React + Vite** on the front end and **Supabase + Stripe** on the back end.
+<img src="public/favicon.svg" width="72" height="72" alt="Coffee Time logo" />
 
-🔗 **Live demo:** [coffeetime1-one.vercel.app](https://coffeetime1-one.vercel.app/)
+# Coffee Time
+
+**Coffee shop website with online ordering, card payments, order tracking and an admin panel.**
+
+[![Live demo](https://img.shields.io/badge/demo-coffeetime1--one.vercel.app-D9964E?style=for-the-badge&logo=vercel&logoColor=white)](https://coffeetime1-one.vercel.app/)
+
+![React](https://img.shields.io/badge/React_18-20232A?logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite_5-646CFF?logo=vite&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?logo=supabase&logoColor=white)
+![Stripe](https://img.shields.io/badge/Stripe-635BFF?logo=stripe&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
+![Lighthouse accessibility 100](https://img.shields.io/badge/accessibility-100-0B7A3E)
+
+[Features](#features) · [Tech stack](#tech-stack) · [Run locally](#run-locally) · [Security](#security) · [Deployment](#deployment)
+
+</div>
 
 ![Home page](docs/home.jpg)
 
@@ -32,7 +46,15 @@ Built with **React + Vite** on the front end and **Supabase + Stripe** on the ba
 | Front end | React 18, Vite 5, CSS (design tokens), Unbounded + Onest fonts |
 | Back end | Supabase (PostgreSQL, Row Level Security, Auth, Storage, Edge Functions) |
 | Payments | Stripe Checkout + webhook |
-| Hosting | Vercel |
+| Hosting | Vercel (static site + Cron function) |
+
+### Lighthouse (live site, mobile)
+
+| Performance | Accessibility | Best practices | SEO |
+|:---:|:---:|:---:|:---:|
+| 91 | 100 | 100 | 100 |
+
+The Supabase client, admin panel and quiz load as separate chunks, photos come in several sizes, and fonts do not block the first paint.
 
 ## Project structure
 
@@ -68,6 +90,12 @@ Café contacts (address, phone, hours) live in [`src/data/cafe.js`](src/data/caf
 - Order totals are calculated **in the database** from `drinks` prices and the coupon (`create_order_v2`); the payment status is set by the server and the Stripe webhook only.
 - Row Level Security: guests can create orders, reviews (unapproved) and contact requests, but cannot read other people's data, edit prices, list coupons or change loyalty points.
 - The checkout function accepts requests only from the site's origin and only for the guest's own order.
+
+## Deployment
+
+- **Front end:** every push to `main` is deployed by Vercel. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the Vercel project.
+- **Database:** run `supabase-schema.sql`, then the migration below.
+- **Payments:** see [STRIPE-SETUP.md](STRIPE-SETUP.md).
 
 ### Applying the database migration
 

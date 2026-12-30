@@ -22,7 +22,7 @@ function useNotificationPermission() {
   return [permission, request];
 }
 
-export default function OrderTracker({ order, checkedAt, onDismiss, onRepeat }) {
+export default function OrderTracker({ order, checkedAt, onDismiss, onRepeat, onPay }) {
   const [permission, requestPermission] = useNotificationPermission();
   const [, tick] = useState(0);
   // Перемальовуємо раз на хвилину, щоб «оновлено о…» не застарівало на вигляд.
@@ -36,6 +36,7 @@ export default function OrderTracker({ order, checkedAt, onDismiss, onRepeat }) 
   const isFinal = isCancelled || order.status === 'completed';
   const currentIndex = Math.max(0, orderFlow.indexOf(order.status));
   const isLive = !isFinal && Boolean(order.public_token);
+  const canPay = isLive && onPay && order.payment_method === 'card' && order.payment_status === 'pending';
   // Кожен крок займає свою п’яту частину смуги, тож заливка стоїть рівно під підписами.
   const progress = isCancelled ? 0 : ((currentIndex + 1) / orderFlow.length) * 100;
 
@@ -53,6 +54,7 @@ export default function OrderTracker({ order, checkedAt, onDismiss, onRepeat }) 
           </p>
         </div>
         <div className="tracker-actions">
+          {canPay && <button type="button" className="primary-btn small" onClick={onPay}>Оплатити карткою</button>}
           {isFinal && onRepeat && <button type="button" className="primary-btn small" onClick={onRepeat}>Замовити ще раз</button>}
           <button type="button" className="ghost-btn" onClick={onDismiss}>Сховати</button>
         </div>

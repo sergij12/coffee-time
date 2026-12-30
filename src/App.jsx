@@ -201,6 +201,17 @@ export default function App() {
     if (gone.length) notify(`Прибрали з кошика, бо закінчилось: ${gone.map((item) => item.title).join(', ')}.`, 'info');
   }, [drinks]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Повторна спроба оплатити карткою вже створене замовлення.
+  const payCurrentOrder = useCallback(async () => {
+    if (!currentOrder?.public_token) return;
+    try {
+      window.location.assign(await api.startCardCheckout(currentOrder));
+    } catch (error) {
+      console.error('Card checkout failed', error);
+      notify('Онлайн-оплата зараз недоступна. Оплатіть кур’єру при отриманні.', 'error');
+    }
+  }, [currentOrder, notify]);
+
   // Повтор минулого замовлення: беремо актуальні ціни й лише те, що є в наявності.
   const repeatLastOrder = useCallback(() => {
     if (!lastOrder?.items?.length) return;
@@ -256,17 +267,26 @@ export default function App() {
       const order = await api.createOrder({ customer, cart, couponCode: coupon?.code, paymentMethod, clientTotal: totals.total });
       setCurrentOrder(order);
       rememberOrder();
-      if (paymentMethod === 'card') {
-        const url = await api.startCardCheckout(order);
-        window.location.assign(url);
+      const finish = (message, tone) => {
+        setLoyaltyPoints((points) => points + Math.floor(Number(order.total) || 0));
+        setCart([]);
+        setCoupon(null);
+        setDialog(null);
+        notify(message, tone);
         return { ok: true };
+      };
+      if (paymentMethod === 'card') {
+        try {
+          const url = await api.startCardCheckout(order);
+          window.location.assign(url);
+          return { ok: true };
+        } catch (error) {
+          // Замовлення вже в базі: не лякаємо гостя помилкою, а пропонуємо оплату при отриманні.
+          console.error('Card checkout failed', error);
+          return finish(`Замовлення #${order.id} прийняте, але онлайн-оплата зараз недоступна. Оплатіть кур’єру готівкою або карткою, ми зателефонуємо для підтвердження.`, 'info');
+        }
       }
-      setLoyaltyPoints((points) => points + Math.floor(Number(order.total) || 0));
-      setCart([]);
-      setCoupon(null);
-      setDialog(null);
-      notify(`Замовлення #${order.id} прийняте. Ми зателефонуємо для підтвердження.`, 'success');
-      return { ok: true };
+      return finish(`Замовлення #${order.id} прийняте. Ми зателефонуємо для підтвердження.`, 'success');
     } catch (error) {
       console.error('Order failed', error);
       if (/unavailable/i.test(error?.message || '')) {
@@ -322,7 +342,7 @@ export default function App() {
 
       <main id="main">
         <Hero board={board} onQuizOpen={() => setDialog('quiz')} />
-        <OrderTracker order={currentOrder} checkedAt={orderCheckedAt} onDismiss={() => setCurrentOrder(null)} onRepeat={lastOrder?.items?.length ? repeatLastOrder : null} />
+        <OrderTracker order={currentOrder} checkedAt={orderCheckedAt} onDismiss={() => setCurrentOrder(null)} onRepeat={lastOrder?.items?.length ? repeatLastOrder : null} onPay={payCurrentOrder} />
         <Menu items={menu} isLoading={menuLoading} favorites={favorites} onToggleFavorite={toggleFavorite} onAdd={addToCart} />
         <Perks loyaltyPoints={loyaltyPoints} onQuizOpen={() => setDialog('quiz')} />
         <About />

@@ -21,9 +21,13 @@
 
 ![Home page](docs/home.jpg)
 
-| Menu | Cart |
+| Menu with categories | Cart with "With your coffee" |
 |---|---|
-| ![Menu](docs/menu.jpg) | ![Cart](docs/cart.jpg) |
+| ![Menu with category tabs](docs/menu.jpg) | ![Cart suggesting desserts](docs/cart.jpg) |
+
+| Tracking several orders | Admin panel |
+|---|---|
+| ![Order tracker with a switcher between orders](docs/tracker.jpg) | ![Admin overview with revenue and top items](docs/admin.jpg) |
 
 ## Features
 
@@ -31,8 +35,9 @@
 - 🍰 **"With your coffee"** — the cart suggests a dessert when there is a drink but nothing sweet
 - 🔁 **Repeat order** — one click puts the previous order back in the cart (current prices, only what is in stock)
 - 🪧 **"Today's board"** — a felt letterboard in the hero shows the items the admin marked as hits, then the best rated
-- 💳 **Online payment** — Stripe Checkout through a Supabase Edge Function, confirmed by a signed webhook
+- 💳 **Online payment** — Stripe Checkout through a Supabase Edge Function, confirmed by a signed webhook; the site also asks Stripe directly, so a paid order shows as paid even if the webhook is late
 - 📦 **Live order tracking** — the status updates by itself every 20 s with a progress bar, a toast and an optional browser notification (secret per-order token)
+- 🧾 **Several orders at once** — a guest keeps up to 10 recent orders and switches between them in the tracker
 - 🎁 **Loyalty & coupons** — bonus points and discount codes, both checked on the server
 - ⭐ **Reviews with moderation** — new reviews appear after an admin approves them
 - 📨 **Contact requests** — a separate form for catering and office orders
@@ -97,6 +102,7 @@ Café contacts (address, phone, hours) live in [`src/data/cafe.js`](src/data/caf
 - Order totals are calculated **in the database** from `drinks` prices and the coupon (`create_order_v2`); the payment status is set by the server and the Stripe webhook only.
 - Row Level Security: guests can create orders, reviews (unapproved) and contact requests, but cannot read other people's data, edit prices, list coupons or change loyalty points.
 - The checkout function accepts requests only from the site's origin and only for the guest's own order.
+- A paid status from the direct Stripe check is saved only when the Checkout session belongs to that order and its amount and currency match.
 
 ## Deployment
 

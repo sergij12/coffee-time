@@ -29,4 +29,8 @@ supabase secrets set ALLOWED_ORIGINS=http://localhost:3000
 
 Subscribe to `checkout.session.completed`.
 
+Check the endpoint URL letter by letter: with a typo Stripe answers "Failed to connect to remote host" and nothing reaches Supabase. After fixing it, open the webhook → **Event deliveries**, pick the failed event and press **Resend**. Then copy the webhook's **Signing secret** into `STRIPE_WEBHOOK_SECRET`.
+
+Even without a working webhook, a guest who returns from Stripe sees the right status: the site calls `create-checkout-session` with `action: 'verify'`, which asks Stripe about the order's session.
+
 The browser only uses the public Supabase anon key. Never put `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or the Supabase service role key in `.env.local`.

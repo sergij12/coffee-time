@@ -15,6 +15,7 @@ import { useLocalStorage } from './hooks/useLocalStorage';
 import { fallbackMenu } from './data/menu';
 import { cafe } from './data/cafe';
 import { cartTotals, MAX_QUANTITY } from './lib/cart';
+import { isDrink, isSweet, orderStatusLabels } from './lib/format';
 import * as api from './lib/api';
 
 // Адмінка і квіз потрібні не всім, тому вантажаться окремо при першому відкритті.
@@ -48,6 +49,8 @@ export default function App() {
   const [favorites, setFavorites] = useLocalStorage('coffee-favorites', []);
   const [coupon, setCoupon] = useLocalStorage('coffee-coupon', null);
   const [currentOrder, setCurrentOrder] = useLocalStorage('coffee-current-order', null);
+  const [lastOrder, setLastOrder] = useLocalStorage('coffee-last-order', null);
+  const [orderCheckedAt, setOrderCheckedAt] = useState(null);
   const [loyaltyPoints, setLoyaltyPoints] = useLocalStorage('coffee-points', 0);
   const [theme, setTheme] = useState(initialTheme);
   const [session, setSession] = useState(null);
@@ -55,9 +58,22 @@ export default function App() {
 
   const isAdmin = session?.user?.app_metadata?.role === 'admin';
   // Якщо в базі є напої, показуємо тільки їх: тоді ціни в кошику збігаються з тими, що рахує сервер.
-  const menu = drinks.length > 0 ? drinks : fallbackMenu;
+  const menu = useMemo(() => (drinks.length > 0 ? drinks : fallbackMenu.map((item) => ({ available: true, featured: false, ...item }))), [drinks]);
   const totals = useMemo(() => cartTotals(cart, coupon), [cart, coupon]);
-  const board = useMemo(() => [...menu].sort((a, b) => b.rating - a.rating).slice(0, 4), [menu]);
+  // Дошка дня: спершу хіти, далі найвищий рейтинг; лише те, що є в наявності.
+  const board = useMemo(() => menu
+    .filter((item) => item.available)
+    .sort((a, b) => Number(b.featured) - Number(a.featured) || b.rating - a.rating)
+    .slice(0, 4), [menu]);
+  // «До кави»: якщо в кошику є напій, але немає десерту чи випічки, пропонуємо до трьох.
+  const pairings = useMemo(() => {
+    const inCart = cart.map((line) => menu.find((item) => item.id === line.id)).filter(Boolean);
+    if (!inCart.some(isDrink) || inCart.some(isSweet)) return [];
+    return menu
+      .filter((item) => isSweet(item) && item.available)
+      .sort((a, b) => Number(b.featured) - Number(a.featured) || b.rating - a.rating)
+      .slice(0, 3);
+  }, [cart, menu]);
   const closeDialog = useCallback(() => setDialog(null), []);
   const [opened, setOpened] = useState({});
   useEffect(() => {
@@ -113,6 +129,15 @@ export default function App() {
     window.history.replaceState({}, '', window.location.pathname + window.location.hash);
   }, [notify, setCart, setCoupon]);
 
+  const announceStatus = useCallback((id, status) => {
+    const text = `Замовлення #${id}: ${orderStatusLabels[status] || status}.`;
+    notify(text, status === 'cancelled' ? 'error' : 'success');
+    // Системне сповіщення, якщо гість дозволив і вкладка зараз не на екрані.
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('Coffee Time', { body: text, icon: '/favicon.svg' }); } catch { /* деякі браузери вимагають service worker */ }
+    }
+  }, [notify]);
+
   // Оновлення статусу замовлення гостя
   useEffect(() => {
     if (!currentOrder?.public_token) return undefined;
@@ -120,21 +145,30 @@ export default function App() {
     const poll = async () => {
       try {
         const fresh = await api.fetchOrderStatus(currentOrder);
-        if (!cancelled && fresh && (fresh.status !== currentOrder.status || fresh.payment_status !== currentOrder.payment_status)) {
+        if (cancelled) return;
+        setOrderCheckedAt(new Date());
+        if (fresh && (fresh.status !== currentOrder.status || fresh.payment_status !== currentOrder.payment_status)) {
           setCurrentOrder((current) => (current ? { ...current, ...fresh } : current));
+          if (fresh.status !== currentOrder.status) announceStatus(currentOrder.id, fresh.status);
         }
       } catch {
         // мережа впала: спробуємо наступного разу
       }
     };
     poll();
+    // Завершене чи скасоване замовлення більше не змінюється: не опитуємо базу даремно.
+    if (currentOrder.status === 'completed' || currentOrder.status === 'cancelled') return () => { cancelled = true; };
     const timer = window.setInterval(poll, ORDER_POLL_MS);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [currentOrder, setCurrentOrder]);
+  }, [currentOrder, setCurrentOrder, announceStatus]);
 
   // Кошик
   const addToCart = useCallback((item) => {
     if (!item) return;
+    if (item.available === false) {
+      notify(`${item.title} зараз немає в наявності.`, 'error');
+      return;
+    }
     setCart((current) => {
       const existing = current.find((product) => product.id === item.id);
       if (existing) {
@@ -153,19 +187,35 @@ export default function App() {
 
   const removeFromCart = (id) => setCart((current) => current.filter((item) => item.id !== id));
 
-  // Ціни в кошику оновлюються, якщо меню з бази змінилось.
+  // Ціни в кошику оновлюються, якщо меню з бази змінилось; те, що закінчилось, прибираємо.
   useEffect(() => {
     if (!drinks.length) return;
-    setCart((current) => {
-      const next = current
-        .map((item) => {
-          const fresh = drinks.find((drink) => drink.id === item.id);
-          return fresh ? { ...item, title: fresh.title, price: fresh.price } : null;
-        })
-        .filter(Boolean);
-      return JSON.stringify(next) === JSON.stringify(current) ? current : next;
-    });
-  }, [drinks, setCart]);
+    const gone = cart.filter((item) => drinks.find((drink) => drink.id === item.id)?.available === false);
+    const next = cart
+      .map((item) => {
+        const fresh = drinks.find((drink) => drink.id === item.id);
+        return fresh && fresh.available ? { ...item, title: fresh.title, price: fresh.price } : null;
+      })
+      .filter(Boolean);
+    if (JSON.stringify(next) !== JSON.stringify(cart)) setCart(next);
+    if (gone.length) notify(`Прибрали з кошика, бо закінчилось: ${gone.map((item) => item.title).join(', ')}.`, 'info');
+  }, [drinks]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Повтор минулого замовлення: беремо актуальні ціни й лише те, що є в наявності.
+  const repeatLastOrder = useCallback(() => {
+    if (!lastOrder?.items?.length) return;
+    const lines = lastOrder.items
+      .map((line) => ({ line, item: menu.find((entry) => String(entry.id) === String(line.id)) }))
+      .filter(({ item }) => item && item.available);
+    if (!lines.length) {
+      notify('Позицій із минулого замовлення зараз немає в меню.', 'error');
+      return;
+    }
+    setCart(lines.map(({ line, item }) => ({ id: item.id, title: item.title, price: Number(item.price), quantity: Math.min(MAX_QUANTITY, line.quantity) })));
+    const skipped = lastOrder.items.length - lines.length;
+    notify(skipped ? `Додали в кошик ${lines.length} з ${lastOrder.items.length} позицій: решти зараз немає.` : 'Минуле замовлення вже в кошику.', skipped ? 'info' : 'success');
+    setDialog('cart');
+  }, [lastOrder, menu, notify, setCart]);
 
   const toggleFavorite = (id) => setFavorites((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
 
@@ -191,6 +241,7 @@ export default function App() {
 
     if (!api.isSupabaseConfigured) {
       setCurrentOrder({ id: `демо-${Date.now().toString().slice(-5)}`, status: 'new', total: totals.total, payment_status: 'unpaid' });
+      setLastOrder({ at: new Date().toISOString(), items: cart.map(({ id, title, quantity }) => ({ id, title, quantity })) });
       setLoyaltyPoints((points) => points + Math.floor(totals.total));
       setCart([]);
       setCoupon(null);
@@ -199,9 +250,12 @@ export default function App() {
       return { ok: true };
     }
 
+    const rememberOrder = () => setLastOrder({ at: new Date().toISOString(), items: cart.map(({ id, title, quantity }) => ({ id, title, quantity })) });
+
     try {
       const order = await api.createOrder({ customer, cart, couponCode: coupon?.code, paymentMethod, clientTotal: totals.total });
       setCurrentOrder(order);
+      rememberOrder();
       if (paymentMethod === 'card') {
         const url = await api.startCardCheckout(order);
         window.location.assign(url);
@@ -215,6 +269,9 @@ export default function App() {
       return { ok: true };
     } catch (error) {
       console.error('Order failed', error);
+      if (/unavailable/i.test(error?.message || '')) {
+        return { error: 'Одна з позицій щойно закінчилась. Оновіть сторінку, щоб побачити актуальне меню.' };
+      }
       return { error: `Не вдалося оформити замовлення. Спробуйте ще раз або зателефонуйте нам: ${cafe.phone}.` };
     }
   };
@@ -265,7 +322,7 @@ export default function App() {
 
       <main id="main">
         <Hero board={board} onQuizOpen={() => setDialog('quiz')} />
-        <OrderTracker order={currentOrder} onDismiss={() => setCurrentOrder(null)} />
+        <OrderTracker order={currentOrder} checkedAt={orderCheckedAt} onDismiss={() => setCurrentOrder(null)} onRepeat={lastOrder?.items?.length ? repeatLastOrder : null} />
         <Menu items={menu} isLoading={menuLoading} favorites={favorites} onToggleFavorite={toggleFavorite} onAdd={addToCart} />
         <Perks loyaltyPoints={loyaltyPoints} onQuizOpen={() => setDialog('quiz')} />
         <About />
@@ -286,6 +343,10 @@ export default function App() {
         onApplyCoupon={applyCoupon}
         onClearCoupon={() => setCoupon(null)}
         onCheckout={() => setDialog('checkout')}
+        pairings={pairings}
+        onAdd={addToCart}
+        lastOrder={lastOrder}
+        onRepeat={repeatLastOrder}
       />
       <CheckoutDialog open={dialog === 'checkout'} onClose={closeDialog} totals={totals} canPayByCard={api.isSupabaseConfigured} onSubmit={placeOrder} />
       <Suspense fallback={null}>

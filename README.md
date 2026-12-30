@@ -27,14 +27,21 @@
 
 ## Features
 
-- 🛒 **Menu & cart** — hot / iced / favourites filters, search by drink or ingredient, cart saved between visits
-- 🪧 **"Today's board"** — a felt letterboard in the hero shows the top drinks of the day
+- 🛒 **Menu & cart** — coffee, iced drinks, desserts and bakery in category tabs, favourites, search by name or ingredient, cart saved between visits
+- 🍰 **"With your coffee"** — the cart suggests a dessert when there is a drink but nothing sweet
+- 🔁 **Repeat order** — one click puts the previous order back in the cart (current prices, only what is in stock)
+- 🪧 **"Today's board"** — a felt letterboard in the hero shows the items the admin marked as hits, then the best rated
 - 💳 **Online payment** — Stripe Checkout through a Supabase Edge Function, confirmed by a signed webhook
-- 📦 **Order tracking** — the guest sees the status of their own order (secret per-order token)
+- 📦 **Live order tracking** — the status updates by itself every 20 s with a progress bar, a toast and an optional browser notification (secret per-order token)
 - 🎁 **Loyalty & coupons** — bonus points and discount codes, both checked on the server
 - ⭐ **Reviews with moderation** — new reviews appear after an admin approves them
 - 📨 **Contact requests** — a separate form for catering and office orders
-- 🔐 **Admin panel** — Supabase Auth login (role `admin`) to manage drinks, orders, reviews and requests
+- 🔐 **Admin panel** — Supabase Auth login (role `admin`):
+  - **Overview:** revenue today and for 7 days, average order, revenue by day, top items for 30 days
+  - **Menu:** drinks, desserts, bakery and other items; one-click "in stock" and "hit" toggles
+  - **Orders:** filter by status, search by order number or phone, auto-refresh with a new-order toast, cancel status
+  - **Coupons:** create percent or fixed codes with an expiry date, switch them on and off
+  - **Reviews and requests:** publish or hide reviews, read contact requests
 - ♿ **Accessible** — keyboard navigation, native `<dialog>` modals, labelled fields, visible focus, reduced-motion support
 - 🌗 **Light / dark theme**, mobile-first layout with a burger menu
 - 📱 **PWA** — web manifest and a service worker that always serves the latest version
@@ -67,7 +74,7 @@ src/
   data/              fallback menu, café contacts, quiz
 supabase/
   functions/         create-checkout-session, stripe-webhook
-  migrations/        security hardening migration
+  migrations/        security hardening, menu categories
 api/keepalive.js     daily Vercel Cron ping that keeps the free Supabase project awake
 supabase-schema.sql  base schema
 ```
@@ -94,7 +101,7 @@ Café contacts (address, phone, hours) live in [`src/data/cafe.js`](src/data/caf
 ## Deployment
 
 - **Front end:** every push to `main` is deployed by Vercel. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the Vercel project.
-- **Database:** run `supabase-schema.sql`, then the migration below.
+- **Database:** run `supabase-schema.sql`, then the migrations below in date order.
 - **Payments:** see [STRIPE-SETUP.md](STRIPE-SETUP.md).
 
 ### Applying the database migration
@@ -105,6 +112,7 @@ The front end works both before and after the migration. Recommended order:
 2. Make a database backup (Supabase Dashboard → Database → Backups).
 3. Run [`supabase/migrations/20261229120000_security_hardening.sql`](supabase/migrations/20261229120000_security_hardening.sql) in the SQL Editor. It deletes no data; new constraints are `NOT VALID`, so existing rows are not rechecked.
 4. Redeploy the Edge Functions (`supabase functions deploy create-checkout-session` and `supabase functions deploy stripe-webhook --no-verify-jwt`).
+5. Run [`supabase/migrations/20261230120000_menu_categories.sql`](supabase/migrations/20261230120000_menu_categories.sql). It deletes no data. It adds menu categories (`dessert`, `bakery`, `other`), the `available` and `featured` columns, the `cancelled` order status, and five desserts and pastries if the menu has none. Run it **before** deploying a front end that saves those fields from the admin panel.
 
 Payment setup is described in [STRIPE-SETUP.md](STRIPE-SETUP.md).
 

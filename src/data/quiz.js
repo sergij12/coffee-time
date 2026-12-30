@@ -1,3 +1,5 @@
+import { isDrink } from '../lib/format';
+
 export const quizQuestions = [
   { key: 'temperature', title: 'Гаряча чи холодна?', options: [['hot', 'Гаряча'], ['iced', 'Холодна']] },
   { key: 'milk', title: 'З молоком?', options: [['milk', 'Так, з молоком'], ['black', 'Ні, чорна']] },
@@ -7,8 +9,10 @@ export const quizQuestions = [
 const milkWords = ['молоко', 'вершки'];
 
 // Підбираємо напій за відповідями: спершу температура, далі молоко, далі міцність.
+// Радимо лише напої, які зараз є в наявності.
 export function recommend(menu, answers) {
-  if (!menu.length) return null;
+  const drinks = menu.filter((item) => isDrink(item) && item.available !== false);
+  if (!drinks.length) return null;
   const score = (item) => {
     let points = 0;
     const hasMilk = (item.ingredients || []).some((part) => milkWords.some((word) => part.toLowerCase().includes(word)));
@@ -18,5 +22,5 @@ export function recommend(menu, answers) {
     if ((answers.strength === 'strong') === strong) points += 1;
     return points + Number(item.rating || 0) / 10;
   };
-  return [...menu].sort((a, b) => score(b) - score(a))[0];
+  return [...drinks].sort((a, b) => score(b) - score(a))[0];
 }

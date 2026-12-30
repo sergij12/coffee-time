@@ -1,9 +1,33 @@
 import { useState } from 'react';
 import Modal from './Modal';
 import { formatPrice } from '../lib/format';
+import { srcSet } from '../data/cafe';
 import { MAX_QUANTITY } from '../lib/cart';
 
-export default function CartDialog({ open, onClose, cart, totals, coupon, onQuantity, onRemove, onApplyCoupon, onClearCoupon, onCheckout }) {
+const dateFormatter = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' });
+
+function Pairings({ items, onAdd }) {
+  if (!items.length) return null;
+  return (
+    <section className="pairings" aria-labelledby="pairings-title">
+      <h3 id="pairings-title">До кави</h3>
+      <ul>
+        {items.map((item) => (
+          <li key={item.id}>
+            <img src={item.image} srcSet={srcSet(item.image, [160, 240])} sizes="64px" alt="" width="64" height="64" loading="lazy" />
+            <span>
+              <strong>{item.title}</strong>
+              <small className="muted">{formatPrice(item.price)}</small>
+            </span>
+            <button type="button" className="ghost-btn small" onClick={() => onAdd(item)} aria-label={`Додати ${item.title} в кошик`}>Додати</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export default function CartDialog({ open, onClose, cart, totals, coupon, onQuantity, onRemove, onApplyCoupon, onClearCoupon, onCheckout, pairings = [], onAdd, lastOrder, onRepeat }) {
   const [code, setCode] = useState('');
   const [checking, setChecking] = useState(false);
 
@@ -21,6 +45,14 @@ export default function CartDialog({ open, onClose, cart, totals, coupon, onQuan
       {cart.length === 0 ? (
         <div className="empty">
           <p>У кошику поки порожньо.</p>
+          {lastOrder?.items?.length > 0 && (
+            <div className="repeat-order">
+              <p className="muted">
+                Минулого разу{lastOrder.at ? ` (${dateFormatter.format(new Date(lastOrder.at))})` : ''}: {lastOrder.items.map((item) => `${item.title} × ${item.quantity}`).join(', ')}.
+              </p>
+              <button type="button" className="primary-btn" onClick={onRepeat}>Повторити замовлення</button>
+            </div>
+          )}
           <a href="#menu" className="ghost-btn" onClick={onClose}>Перейти до меню</a>
         </div>
       ) : (
@@ -43,6 +75,8 @@ export default function CartDialog({ open, onClose, cart, totals, coupon, onQuan
             ))}
           </ul>
 
+          <Pairings items={pairings} onAdd={onAdd} />
+
           {coupon ? (
             <p className="coupon-applied">
               Промокод <strong>{coupon.code}</strong> застосовано.
@@ -57,7 +91,7 @@ export default function CartDialog({ open, onClose, cart, totals, coupon, onQuan
           )}
 
           <dl className="totals">
-            <div><dt>Напої</dt><dd>{formatPrice(totals.subtotal)}</dd></div>
+            <div><dt>Позиції</dt><dd>{formatPrice(totals.subtotal)}</dd></div>
             {totals.discount > 0 && <div><dt>Знижка</dt><dd>−{formatPrice(totals.discount)}</dd></div>}
             <div className="totals-sum"><dt>Разом</dt><dd>{formatPrice(totals.total)}</dd></div>
           </dl>

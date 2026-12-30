@@ -17,14 +17,19 @@ const normalizeDrink = (item) => ({
   price: Number(item.price),
   rating: Number(item.rating || 5),
   ingredients: Array.isArray(item.ingredients) ? item.ingredients : [],
+  available: item.available !== false,
+  featured: item.featured === true,
 });
 
+const DRINK_COLUMNS = 'id, title, description, ingredients, image, price, type, rating, created_at';
+
+// Позиції меню (напої, десерти, випічка). Стовпці available і featured додає міграція
+// 20261230120000_menu_categories.sql; поки її немає, читаємо меню без них.
 export async function fetchDrinks() {
   if (!isSupabaseConfigured) return [];
-  const { data, error } = await (await db())
-    .from('drinks')
-    .select('id, title, description, ingredients, image, price, type, rating, created_at')
-    .order('created_at', { ascending: true });
+  const read = async (columns) => (await db()).from('drinks').select(columns).order('created_at', { ascending: true });
+  let { data, error } = await read(`${DRINK_COLUMNS}, available, featured`);
+  if (isMissing(error)) ({ data, error } = await read(DRINK_COLUMNS));
   if (error) throw error;
   return (data || []).map(normalizeDrink);
 }
@@ -144,6 +149,51 @@ export async function adminSaveDrink(id, payload) {
 
 export async function adminDeleteDrink(id) {
   const { error } = await (await db()).from('drinks').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// Замовлення за останні 30 днів для статистики (лише потрібні поля).
+export async function adminLoadStats() {
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await (await db())
+    .from('orders')
+    .select('id, total, status, items, created_at')
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(1000);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function adminLoadOrders({ status = 'all', search = '' } = {}) {
+  let query = (await db()).from('orders').select('*').order('created_at', { ascending: false }).limit(50);
+  if (status === 'active') query = query.in('status', ['new', 'preparing', 'ready', 'delivering']);
+  else if (status !== 'all') query = query.eq('status', status);
+  const digits = search.replace(/\D/g, '');
+  if (/^#?\d{1,9}$/.test(search.trim()) && digits.length <= 6) query = query.eq('id', Number(digits));
+  else if (digits.length >= 3) query = query.ilike('phone', `%${digits.split('').join('%')}%`);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data || [];
+}
+
+export async function adminLoadCoupons() {
+  const { data, error } = await (await db())
+    .from('coupons')
+    .select('id, code, discount_type, discount_value, active, expires_at, created_at')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function adminSaveCoupon(payload) {
+  const { data, error } = await (await db()).from('coupons').insert(payload).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function adminSetCouponActive(id, active) {
+  const { error } = await (await db()).from('coupons').update({ active }).eq('id', id);
   if (error) throw error;
 }
 

@@ -1,6 +1,7 @@
 import { img } from './cafe';
 
 // Запасне меню: показується, коли Supabase не налаштований або таблиця drinks порожня.
+// Десерти й випічку в базу додає міграція 20261230120000_menu_categories.sql.
 // Ці ж позиції додає в базу файл supabase/migrations/2026-12-29-security-hardening.sql.
 export const fallbackMenu = [
   {
@@ -93,6 +94,56 @@ export const fallbackMenu = [
     type: 'iced',
     rating: 4.7,
   },
+  {
+    id: 'local-cheesecake',
+    title: 'Чізкейк Нью-Йорк',
+    description: 'Щільний вершковий чізкейк на пісочній основі з ягідним соусом.',
+    ingredients: ['вершковий сир', 'пісочна основа', 'ягоди'],
+    image: img('1533134242443-d4fd215305ad'),
+    price: 95,
+    type: 'dessert',
+    rating: 4.9,
+    featured: true,
+  },
+  {
+    id: 'local-tiramisu',
+    title: 'Тірамісу',
+    description: 'Савоярді, просочені нашим еспресо, і крем маскарпоне з какао.',
+    ingredients: ['маскарпоне', 'еспресо', 'какао'],
+    image: img('1571877227200-a0d98ea607e9'),
+    price: 110,
+    type: 'dessert',
+    rating: 4.8,
+  },
+  {
+    id: 'local-brownie',
+    title: 'Брауні',
+    description: 'Шоколадний брауні з вологою серединкою. Найкраще з еспресо.',
+    ingredients: ['бельгійський шоколад', 'горіхи'],
+    image: img('1606313564200-e75d5e30476c'),
+    price: 70,
+    type: 'dessert',
+    rating: 4.7,
+  },
+  {
+    id: 'local-croissant',
+    title: 'Круасан',
+    description: 'Масляний круасан, який ми випікаємо щоранку.',
+    ingredients: ['вершкове масло', 'листкове тісто'],
+    image: img('1555507036-ab1f4038808a'),
+    price: 55,
+    type: 'bakery',
+    rating: 4.8,
+  },
+  {
+    id: 'local-cinnabon',
+    title: 'Синабон',
+    description: 'Булочка з корицею і вершковою глазур’ю, тепла з печі.',
+    ingredients: ['кориця', 'вершкова глазур'],
+    image: img('1509365465985-25d11c17e812'),
+    price: 65,
+    type: 'bakery',
+    rating: 4.7,
+  },
 ];
 
-export const typeLabels = { hot: 'Гарячий', iced: 'Холодний' };

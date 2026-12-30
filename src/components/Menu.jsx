@@ -1,17 +1,10 @@
 import { useMemo, useState } from 'react';
-import { formatPrice } from '../lib/format';
+import { categories, formatPrice } from '../lib/format';
 import { srcSet } from '../data/cafe';
-
-const filters = [
-  ['all', 'Усі'],
-  ['hot', 'Гарячі'],
-  ['iced', 'Холодні'],
-  ['favorites', 'Улюблені'],
-];
 
 function ProductCard({ item, isFavorite, onToggleFavorite, onAdd }) {
   return (
-    <article className={`product ${item.type === 'iced' ? 'product-iced' : ''}`}>
+    <article className={`product ${item.type === 'iced' ? 'product-iced' : ''} ${item.available ? '' : 'is-out'}`}>
       <div className="product-media">
         <img
           src={item.image}
@@ -23,7 +16,11 @@ function ProductCard({ item, isFavorite, onToggleFavorite, onAdd }) {
           loading="lazy"
           decoding="async"
         />
-        {item.type === 'iced' && <span className="badge-iced">Холодний</span>}
+        <span className="badges">
+          {item.featured && <span className="badge badge-hit">Хіт</span>}
+          {item.type === 'iced' && <span className="badge badge-iced">Холодний</span>}
+          {!item.available && <span className="badge badge-out">Закінчилось</span>}
+        </span>
         <button
           type="button"
           className={`fav-btn ${isFavorite ? 'is-on' : ''}`}
@@ -47,9 +44,13 @@ function ProductCard({ item, isFavorite, onToggleFavorite, onAdd }) {
         )}
         <div className="product-foot">
           <strong className="price">{formatPrice(item.price)}</strong>
-          <button type="button" className="primary-btn small" onClick={() => onAdd(item)} aria-label={`Додати ${item.title} в кошик`}>
-            В кошик
-          </button>
+          {item.available ? (
+            <button type="button" className="primary-btn small" onClick={() => onAdd(item)} aria-label={`Додати ${item.title} в кошик`}>
+              В кошик
+            </button>
+          ) : (
+            <span className="out-note">Скоро повернеться</span>
+          )}
         </div>
       </div>
     </article>
@@ -60,13 +61,26 @@ export default function Menu({ items, isLoading, favorites, onToggleFavorite, on
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
 
+  // Вкладки лише для категорій, у яких щось є.
+  const filters = useMemo(() => {
+    const present = new Set(items.map((item) => item.type));
+    return [
+      ['all', 'Усе меню'],
+      ...categories.filter((category) => present.has(category.value)).map((category) => [category.value, category.short]),
+      ['favorites', 'Улюблені'],
+    ];
+  }, [items]);
+
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return items.filter((item) => {
-      const byFilter = filter === 'all' ? true : filter === 'favorites' ? favorites.includes(item.id) : item.type === filter;
-      const bySearch = !query || item.title.toLowerCase().includes(query) || (item.ingredients || []).some((part) => part.toLowerCase().includes(query));
-      return byFilter && bySearch;
-    });
+    return items
+      .filter((item) => {
+        const byFilter = filter === 'all' ? true : filter === 'favorites' ? favorites.includes(item.id) : item.type === filter;
+        const bySearch = !query || item.title.toLowerCase().includes(query) || (item.ingredients || []).some((part) => part.toLowerCase().includes(query));
+        return byFilter && bySearch;
+      })
+      // Те, що закінчилось, показуємо в кінці.
+      .sort((a, b) => Number(b.available) - Number(a.available));
   }, [items, filter, search, favorites]);
 
   const reset = () => { setFilter('all'); setSearch(''); };
@@ -75,7 +89,7 @@ export default function Menu({ items, isLoading, favorites, onToggleFavorite, on
     <section className="menu" id="menu" aria-labelledby="menu-title">
       <div className="section-head">
         <h2 id="menu-title">Меню</h2>
-        <p className="muted">Ціни за стандартну порцію.</p>
+        <p className="muted">Кава, десерти й випічка. Ціни за стандартну порцію.</p>
       </div>
 
       <div className="menu-controls">
@@ -89,7 +103,7 @@ export default function Menu({ items, isLoading, favorites, onToggleFavorite, on
         <label className="search">
           <span className="visually-hidden">Пошук у меню</span>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M16 16l4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Напій або інгредієнт" maxLength={40} />
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Назва або інгредієнт" maxLength={40} />
         </label>
       </div>
 
@@ -101,7 +115,7 @@ export default function Menu({ items, isLoading, favorites, onToggleFavorite, on
         <div className="empty">
           <p>
             {filter === 'favorites' && !search
-              ? 'Ви ще не додали напоїв в улюблені. Натисніть серце на картці напою.'
+              ? 'У вас ще немає улюблених. Натисніть серце на картці.'
               : `За запитом «${search}» нічого не знайшли.`}
           </p>
           <button type="button" className="ghost-btn" onClick={reset}>Показати все меню</button>

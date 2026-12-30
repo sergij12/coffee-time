@@ -1,9 +1,13 @@
 {
   "name": "Coffee Time",
   "short_name": "Coffee Time",
+  "lang": "uk",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7efe9",
-  "theme_color": "#241816",
-  "description": "Персональна кав'ярня Coffee Time"
+  "background_color": "#f4f3f0",
+  "theme_color": "#2a1c16",
+  "description": "Кав'ярня Coffee Time: меню, замовлення і бонуси",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
 }

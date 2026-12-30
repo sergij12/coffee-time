@@ -15,7 +15,11 @@ supabase functions deploy stripe-webhook
 supabase secrets set STRIPE_SECRET_KEY=sk_test_...
 supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set SITE_URL=https://your-site.example
+# optional, for local testing of card payments:
+supabase secrets set ALLOWED_ORIGINS=http://localhost:3000
 ```
+
+`create-checkout-session` answers only to `SITE_URL` (and `ALLOWED_ORIGINS`) and needs the `public_token` column, so run `supabase/migrations/20261229120000_security_hardening.sql` before deploying it.
 
 5. In Stripe Dashboard, create a webhook pointing to:
 

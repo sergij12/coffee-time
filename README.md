@@ -1,6 +1,6 @@
 # ☕ Coffee Time — coffee shop website with online ordering
 
-A full-featured coffee shop web app: menu, cart, online payment, order tracking, reviews and an admin panel.
+A coffee shop web app: menu, cart, online payment, order tracking, reviews, contact requests and an admin panel.
 Built with **React + Vite** on the front end and **Supabase + Stripe** on the back end.
 
 🔗 **Live demo:** [coffeetime1-one.vercel.app](https://coffeetime1-one.vercel.app/)
@@ -13,36 +13,71 @@ Built with **React + Vite** on the front end and **Supabase + Stripe** on the ba
 
 ## Features
 
-- 🛒 **Menu & cart** — drink catalog with categories, filters and a cart
-- 💳 **Online payment** — Stripe Checkout through a Supabase Edge Function, confirmed by a webhook
-- 📦 **Order tracking** — order status updates for the customer
-- 🎁 **Loyalty & coupons** — bonus points and discount codes
-- ⭐ **Reviews** — customers can leave feedback
-- 🔐 **Admin panel** — login via Supabase Auth to manage drinks and orders
-- 🌗 **Light / dark theme**, responsive layout
-- 📱 **PWA** — installable, with a web manifest and service worker
+- 🛒 **Menu & cart** — hot / iced / favourites filters, search by drink or ingredient, cart saved between visits
+- 🪧 **"Today's board"** — a felt letterboard in the hero shows the top drinks of the day
+- 💳 **Online payment** — Stripe Checkout through a Supabase Edge Function, confirmed by a signed webhook
+- 📦 **Order tracking** — the guest sees the status of their own order (secret per-order token)
+- 🎁 **Loyalty & coupons** — bonus points and discount codes, both checked on the server
+- ⭐ **Reviews with moderation** — new reviews appear after an admin approves them
+- 📨 **Contact requests** — a separate form for catering and office orders
+- 🔐 **Admin panel** — Supabase Auth login (role `admin`) to manage drinks, orders, reviews and requests
+- ♿ **Accessible** — keyboard navigation, native `<dialog>` modals, labelled fields, visible focus, reduced-motion support
+- 🌗 **Light / dark theme**, mobile-first layout with a burger menu
+- 📱 **PWA** — web manifest and a service worker that always serves the latest version
 
 ## Tech stack
 
 | Layer | Technologies |
 |---|---|
-| Front end | React 18, Vite 5, CSS |
-| Back end | Supabase (PostgreSQL, Auth, Edge Functions) |
+| Front end | React 18, Vite 5, CSS (design tokens), Unbounded + Onest fonts |
+| Back end | Supabase (PostgreSQL, Row Level Security, Auth, Storage, Edge Functions) |
 | Payments | Stripe Checkout + webhook |
 | Hosting | Vercel |
 
-Database tables: `drinks`, `orders`, `reviews`, `coupons`, `loyalty_accounts` (see [`supabase-schema.sql`](supabase-schema.sql)).
+## Project structure
+
+```
+src/
+  App.jsx            page composition and app state
+  components/        Header, Hero, Menu, Cart/Checkout/Admin/Quiz dialogs, Toaster, …
+  lib/api.js         every Supabase call in one place
+  lib/validation.js  form rules (the database enforces the same limits)
+  data/              fallback menu, café contacts, quiz
+supabase/
+  functions/         create-checkout-session, stripe-webhook
+  migrations/        security hardening migration
+supabase-schema.sql  base schema
+```
 
 ## Run locally
 
 ```bash
 npm install
 cp .env.example .env.local   # add your Supabase URL and anon key
-npm run dev
+npm run dev                  # http://localhost:3000
 ```
 
+Without Supabase the site runs in demo mode with the built-in menu.
+Café contacts (address, phone, hours) live in [`src/data/cafe.js`](src/data/cafe.js).
+
+## Security
+
+- Only the public Supabase **anon key** is used in the browser. Stripe keys and the service role key are stored as Edge Function secrets.
+- All database access goes through supabase-js / RPC with parameters — no SQL is built from user input. React escapes all output; `dangerouslySetInnerHTML` is not used.
+- Order totals are calculated **in the database** from `drinks` prices and the coupon (`create_order_v2`); the payment status is set by the server and the Stripe webhook only.
+- Row Level Security: guests can create orders, reviews (unapproved) and contact requests, but cannot read other people's data, edit prices, list coupons or change loyalty points.
+- The checkout function accepts requests only from the site's origin and only for the guest's own order.
+
+### Applying the database migration
+
+The front end works both before and after the migration. Recommended order:
+
+1. Deploy the new front end.
+2. Make a database backup (Supabase Dashboard → Database → Backups).
+3. Run [`supabase/migrations/20261229120000_security_hardening.sql`](supabase/migrations/20261229120000_security_hardening.sql) in the SQL Editor. It deletes no data; new constraints are `NOT VALID`, so existing rows are not rechecked.
+4. Redeploy the Edge Functions (`supabase functions deploy create-checkout-session` and `stripe-webhook`).
+
 Payment setup is described in [STRIPE-SETUP.md](STRIPE-SETUP.md).
-Secret keys (Stripe, Supabase service role) are stored only as Edge Function secrets — never in the browser.
 
 ## Author
 

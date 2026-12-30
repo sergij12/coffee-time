@@ -1,4 +1,6 @@
-import { isSupabaseConfigured, supabase } from '../supabaseClient';
+import { getSupabase, isSupabaseConfigured } from '../supabaseClient';
+
+const db = () => getSupabase();
 
 // Усі звернення до Supabase зібрані тут. supabase-js передає значення як параметри
 // (PostgREST / RPC), тому рядки з форм ніколи не склеюються в SQL.
@@ -19,7 +21,7 @@ const normalizeDrink = (item) => ({
 
 export async function fetchDrinks() {
   if (!isSupabaseConfigured) return [];
-  const { data, error } = await supabase
+  const { data, error } = await (await db())
     .from('drinks')
     .select('id, title, description, ingredients, image, price, type, rating, created_at')
     .order('created_at', { ascending: true });
@@ -29,7 +31,7 @@ export async function fetchDrinks() {
 
 export async function fetchApprovedReviews() {
   if (!isSupabaseConfigured) return [];
-  const { data, error } = await supabase
+  const { data, error } = await (await db())
     .from('reviews')
     .select('id, name, rating, text, created_at')
     .eq('approved', true)
@@ -40,22 +42,22 @@ export async function fetchApprovedReviews() {
 }
 
 export async function submitReview(review) {
-  const { error } = await supabase.from('reviews').insert(review);
+  const { error } = await (await db()).from('reviews').insert(review);
   if (error) throw error;
 }
 
 export async function submitContactRequest(request) {
-  const { error } = await supabase.from('contact_requests').insert(request);
+  const { error } = await (await db()).from('contact_requests').insert(request);
   if (error) throw error;
 }
 
 // Перевірка промокоду. Нова RPC check_coupon не розкриває список усіх кодів;
 // якщо міграцію ще не застосовано, працюємо як раніше (читання таблиці coupons).
 export async function checkCoupon(code) {
-  const { data, error } = await supabase.rpc('check_coupon', { p_code: code });
+  const { data, error } = await (await db()).rpc('check_coupon', { p_code: code });
   if (!error) return Array.isArray(data) ? data[0] || null : data;
   if (!isMissing(error)) throw error;
-  const legacy = await supabase.from('coupons').select('code, discount_type, discount_value').eq('code', code).maybeSingle();
+  const legacy = await (await db()).from('coupons').select('code, discount_type, discount_value').eq('code', code).maybeSingle();
   if (legacy.error) throw legacy.error;
   return legacy.data;
 }
@@ -64,7 +66,7 @@ export async function checkCoupon(code) {
 // create_order_v2 сама рахує суму за цінами з таблиці drinks і промокодом, а статус оплати
 // ставить сервер. Поки міграцію не застосовано, використовується стара create_order.
 export async function createOrder({ customer, cart, couponCode, paymentMethod, clientTotal }) {
-  const v2 = await supabase.rpc('create_order_v2', {
+  const v2 = await (await db()).rpc('create_order_v2', {
     p_customer_name: customer.name.trim(),
     p_phone: customer.phone.trim(),
     p_address: customer.address.trim(),
@@ -76,7 +78,7 @@ export async function createOrder({ customer, cart, couponCode, paymentMethod, c
   if (!v2.error) return v2.data;
   if (!isMissing(v2.error)) throw v2.error;
 
-  const legacy = await supabase.rpc('create_order', {
+  const legacy = await (await db()).rpc('create_order', {
     p_customer_name: customer.name.trim(),
     p_phone: customer.phone.trim(),
     p_address: customer.address.trim(),
@@ -91,7 +93,7 @@ export async function createOrder({ customer, cart, couponCode, paymentMethod, c
 }
 
 export async function startCardCheckout(order) {
-  const { data, error } = await supabase.functions.invoke('create-checkout-session', {
+  const { data, error } = await (await db()).functions.invoke('create-checkout-session', {
     body: { orderId: order.id, token: order.public_token },
   });
   if (error || !data?.url) throw error || new Error('Сервіс оплати не повернув посилання.');
@@ -101,7 +103,7 @@ export async function startCardCheckout(order) {
 // Статус замовлення для гостя (за секретним токеном замовлення).
 export async function fetchOrderStatus(order) {
   if (!isSupabaseConfigured || !order?.public_token) return null;
-  const { data, error } = await supabase.rpc('order_status', { p_order_id: order.id, p_token: order.public_token });
+  const { data, error } = await (await db()).rpc('order_status', { p_order_id: order.id, p_token: order.public_token });
   if (error) {
     if (isMissing(error)) return null;
     throw error;
@@ -112,17 +114,17 @@ export async function fetchOrderStatus(order) {
 // ---------- адміністратор ----------
 
 export const auth = {
-  getSession: () => supabase.auth.getSession(),
-  onChange: (callback) => supabase.auth.onAuthStateChange((_event, session) => callback(session)),
-  signIn: (credentials) => supabase.auth.signInWithPassword(credentials),
-  signOut: () => supabase.auth.signOut(),
+  getSession: async () => (await db()).auth.getSession(),
+  onChange: async (callback) => (await db()).auth.onAuthStateChange((_event, session) => callback(session)),
+  signIn: async (credentials) => (await db()).auth.signInWithPassword(credentials),
+  signOut: async () => (await db()).auth.signOut(),
 };
 
 export async function adminLoadDashboard() {
   const [orders, reviews, requests] = await Promise.all([
-    supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(30),
-    supabase.from('reviews').select('*').order('created_at', { ascending: false }).limit(50),
-    supabase.from('contact_requests').select('*').order('created_at', { ascending: false }).limit(30),
+    (await db()).from('orders').select('*').order('created_at', { ascending: false }).limit(30),
+    (await db()).from('reviews').select('*').order('created_at', { ascending: false }).limit(50),
+    (await db()).from('contact_requests').select('*').order('created_at', { ascending: false }).limit(30),
   ]);
   if (orders.error) throw orders.error;
   if (reviews.error) throw reviews.error;
@@ -134,24 +136,24 @@ export async function adminLoadDashboard() {
 }
 
 export async function adminSaveDrink(id, payload) {
-  const query = id ? supabase.from('drinks').update(payload).eq('id', id) : supabase.from('drinks').insert(payload);
+  const query = id ? (await db()).from('drinks').update(payload).eq('id', id) : (await db()).from('drinks').insert(payload);
   const { data, error } = await query.select().single();
   if (error) throw error;
   return normalizeDrink(data);
 }
 
 export async function adminDeleteDrink(id) {
-  const { error } = await supabase.from('drinks').delete().eq('id', id);
+  const { error } = await (await db()).from('drinks').delete().eq('id', id);
   if (error) throw error;
 }
 
 export async function adminUpdateOrderStatus(id, status) {
-  const { error } = await supabase.from('orders').update({ status }).eq('id', id);
+  const { error } = await (await db()).from('orders').update({ status }).eq('id', id);
   if (error) throw error;
 }
 
 export async function adminModerateReview(id, approved) {
-  const { error } = await supabase.from('reviews').update({ approved }).eq('id', id);
+  const { error } = await (await db()).from('reviews').update({ approved }).eq('id', id);
   if (error) throw error;
 }
 
@@ -163,7 +165,7 @@ export async function adminUploadImage(file) {
   if (file.size > maxImageBytes) throw new Error('Файл більший за 3 МБ.');
   const extension = file.type.split('/')[1].replace('jpeg', 'jpg');
   const path = `${crypto.randomUUID()}.${extension}`;
-  const { error } = await supabase.storage.from('drink-images').upload(path, file, { upsert: false, contentType: file.type });
+  const { error } = await (await db()).storage.from('drink-images').upload(path, file, { upsert: false, contentType: file.type });
   if (error) throw error;
-  return supabase.storage.from('drink-images').getPublicUrl(path).data.publicUrl;
+  return (await db()).storage.from('drink-images').getPublicUrl(path).data.publicUrl;
 }

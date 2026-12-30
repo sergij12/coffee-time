@@ -1,4 +1,4 @@
-import { cafe, images } from '../data/cafe';
+import { cafe, heroSizes, images, srcSet } from '../data/cafe';
 import { formatPrice } from '../lib/format';
 
 function todayHours() {
@@ -27,7 +27,15 @@ export default function Hero({ board, onQuizOpen }) {
       </div>
 
       <div className="hero-visual">
-        <img src={images.hero} alt="Бариста наливає молоко в капучино" width="1200" height="960" fetchpriority="high" />
+        <img
+          src={images.hero}
+          srcSet={srcSet(images.hero, [480, 800, 1200])}
+          sizes={heroSizes}
+          alt="Бариста наливає молоко в капучино"
+          width="1200"
+          height="960"
+          fetchpriority="high"
+        />
         <div className="letterboard" aria-label="Дошка дня">
           <p className="letterboard-title">Сьогодні на дошці</p>
           <ul>

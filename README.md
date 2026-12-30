@@ -46,6 +46,7 @@ src/
 supabase/
   functions/         create-checkout-session, stripe-webhook
   migrations/        security hardening migration
+api/keepalive.js     daily Vercel Cron ping that keeps the free Supabase project awake
 supabase-schema.sql  base schema
 ```
 
@@ -75,9 +76,13 @@ The front end works both before and after the migration. Recommended order:
 1. Deploy the new front end.
 2. Make a database backup (Supabase Dashboard → Database → Backups).
 3. Run [`supabase/migrations/20261229120000_security_hardening.sql`](supabase/migrations/20261229120000_security_hardening.sql) in the SQL Editor. It deletes no data; new constraints are `NOT VALID`, so existing rows are not rechecked.
-4. Redeploy the Edge Functions (`supabase functions deploy create-checkout-session` and `stripe-webhook`).
+4. Redeploy the Edge Functions (`supabase functions deploy create-checkout-session` and `supabase functions deploy stripe-webhook --no-verify-jwt`).
 
 Payment setup is described in [STRIPE-SETUP.md](STRIPE-SETUP.md).
+
+### Keeping Supabase awake
+
+A free Supabase project is paused after a week without requests. [`vercel.json`](vercel.json) runs [`api/keepalive.js`](api/keepalive.js) once a day: it reads one row of `drinks` with the public anon key from the Vercel environment variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
 
 ## Author
 

@@ -478,7 +478,7 @@ main > section { width: var(--page); margin-inline: auto; }
   top: 0.75rem;
   padding: 0.2rem 0.7rem;
   border-radius: 999px;
-  background: var(--bean);
+  background: #627050; /* трохи темніше за --bean, щоб білий текст мав контраст 5.3:1 */
   color: #fff;
   font-size: 0.8rem;
   font-weight: 600;

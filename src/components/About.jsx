@@ -1,9 +1,9 @@
-import { images } from '../data/cafe';
+import { heroSizes, images, srcSet } from '../data/cafe';
 
 export default function About() {
   return (
     <section className="about" id="about" aria-labelledby="about-title">
-      <img src={images.about} alt="Барна стійка Coffee Time з кавомолками і полицями зерна" width="1200" height="960" loading="lazy" />
+      <img src={images.about} srcSet={srcSet(images.about, [480, 800, 1200])} sizes={heroSizes} decoding="async" alt="Барна стійка Coffee Time з кавомолками і полицями зерна" width="1200" height="960" loading="lazy" />
       <div className="about-copy">
         <h2 id="about-title">Власна обсмажка і місце, де хочеться лишитися</h2>
         <p>

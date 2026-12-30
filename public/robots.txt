@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://coffeetime1-one.vercel.app/sitemap.xml

@@ -22,4 +22,20 @@ export const images = {
   roast: img('1511920170033-f8396924c348', 900),
 };
 
+// Набір розмірів того самого фото з Unsplash, щоб телефон не вантажив картинку для монітора.
+// Для інших адрес (наприклад, фото з адмінки в Supabase Storage) повертає undefined.
+export function srcSet(url, widths = [400, 600, 800]) {
+  if (typeof url !== 'string' || !url.startsWith('https://images.unsplash.com/')) return undefined;
+  return widths
+    .map((w) => {
+      const next = new URL(url);
+      next.searchParams.set('w', String(w));
+      next.searchParams.set('h', String(Math.round(w * 0.8)));
+      return `${next.toString()} ${w}w`;
+    })
+    .join(', ');
+}
+
+export const heroSizes = '(max-width: 820px) 92vw, 46vw';
+
 export { img };

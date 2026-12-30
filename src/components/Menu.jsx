@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { formatPrice } from '../lib/format';
+import { srcSet } from '../data/cafe';
 
 const filters = [
   ['all', 'Усі'],
@@ -12,7 +13,16 @@ function ProductCard({ item, isFavorite, onToggleFavorite, onAdd }) {
   return (
     <article className={`product ${item.type === 'iced' ? 'product-iced' : ''}`}>
       <div className="product-media">
-        <img src={item.image} alt="" width="800" height="640" loading="lazy" decoding="async" />
+        <img
+          src={item.image}
+          srcSet={srcSet(item.image)}
+          sizes="(max-width: 560px) 92vw, (max-width: 960px) 46vw, 30vw"
+          alt=""
+          width="800"
+          height="640"
+          loading="lazy"
+          decoding="async"
+        />
         {item.type === 'iced' && <span className="badge-iced">Холодний</span>}
         <button
           type="button"

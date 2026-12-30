@@ -6,8 +6,10 @@
 
 ```powershell
 supabase functions deploy create-checkout-session
-supabase functions deploy stripe-webhook
+supabase functions deploy stripe-webhook --no-verify-jwt
 ```
+
+Stripe does not send a Supabase key, so `stripe-webhook` must run with JWT verification off (in the Dashboard: Edge Functions → stripe-webhook → Settings → "Verify JWT" off). The function checks the Stripe signature itself. Without this every webhook gets 401 and orders never become paid.
 
 4. Add these Supabase Edge Function secrets:
 

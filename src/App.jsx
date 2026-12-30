@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import Header from './components/Header';
 import Hero from './components/Hero';
 import Perks from './components/Perks';
@@ -10,14 +10,16 @@ import Contacts from './components/Contacts';
 import Footer from './components/Footer';
 import CartDialog from './components/CartDialog';
 import CheckoutDialog from './components/CheckoutDialog';
-import AdminDialog from './components/AdminDialog';
-import QuizDialog from './components/QuizDialog';
 import { useToast } from './components/Toaster';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { fallbackMenu } from './data/menu';
 import { cafe } from './data/cafe';
 import { cartTotals, MAX_QUANTITY } from './lib/cart';
 import * as api from './lib/api';
+
+// Адмінка і квіз потрібні не всім, тому вантажаться окремо при першому відкритті.
+const AdminDialog = lazy(() => import('./components/AdminDialog'));
+const QuizDialog = lazy(() => import('./components/QuizDialog'));
 
 const ORDER_POLL_MS = 20000;
 const localCoupons = {
@@ -57,6 +59,10 @@ export default function App() {
   const totals = useMemo(() => cartTotals(cart, coupon), [cart, coupon]);
   const board = useMemo(() => [...menu].sort((a, b) => b.rating - a.rating).slice(0, 4), [menu]);
   const closeDialog = useCallback(() => setDialog(null), []);
+  const [opened, setOpened] = useState({});
+  useEffect(() => {
+    if (dialog && !opened[dialog]) setOpened((current) => ({ ...current, [dialog]: true }));
+  }, [dialog, opened]);
 
   // Тема
   useEffect(() => {
@@ -81,9 +87,15 @@ export default function App() {
       .then((items) => { if (!cancelled) setReviews(items); })
       .catch(() => {});
 
-    api.auth.getSession().then(({ data }) => { if (!cancelled) setSession(data.session); });
-    const { data: listener } = api.auth.onChange(setSession);
-    return () => { cancelled = true; window.clearTimeout(loadingTimer); listener.subscription.unsubscribe(); };
+    let subscription = null;
+    if (api.isSupabaseConfigured) {
+      api.auth.getSession().then(({ data }) => { if (!cancelled) setSession(data.session); }).catch(() => {});
+      api.auth.onChange(setSession).then(({ data }) => {
+        subscription = data.subscription;
+        if (cancelled) subscription.unsubscribe();
+      }).catch(() => {});
+    }
+    return () => { cancelled = true; window.clearTimeout(loadingTimer); subscription?.unsubscribe(); };
   }, [notify]);
 
   // Повернення зі Stripe Checkout
@@ -276,8 +288,10 @@ export default function App() {
         onCheckout={() => setDialog('checkout')}
       />
       <CheckoutDialog open={dialog === 'checkout'} onClose={closeDialog} totals={totals} canPayByCard={api.isSupabaseConfigured} onSubmit={placeOrder} />
-      <AdminDialog open={dialog === 'admin'} onClose={closeDialog} session={session} isAdmin={isAdmin} drinks={drinks} onDrinksChange={setDrinks} notify={notify} />
-      <QuizDialog open={dialog === 'quiz'} onClose={closeDialog} menu={menu} onAdd={addToCart} />
+      <Suspense fallback={null}>
+        {opened.admin && <AdminDialog open={dialog === 'admin'} onClose={closeDialog} session={session} isAdmin={isAdmin} drinks={drinks} onDrinksChange={setDrinks} notify={notify} />}
+        {opened.quiz && <QuizDialog open={dialog === 'quiz'} onClose={closeDialog} menu={menu} onAdd={addToCart} />}
+      </Suspense>
     </>
   );
 }
